@@ -1,6 +1,5 @@
 import java.util.Scanner;
 import java.io.File;
-import java.util.Arrays;
 
 public class Main {
     public static void main(String[] args) throws Exception {
@@ -71,9 +70,14 @@ public class Main {
 
                 if (executable != null) {
 
-                    parts[0] = executable.getAbsolutePath();
+                    String[] commandToRun = new String[parts.length];
+                    commandToRun[0] = executable.getAbsolutePath();
 
-                    ProcessBuilder pb = new ProcessBuilder(parts);
+                    for (int i = 1; i < parts.length; i++) {
+                        commandToRun[i] = parts[i];
+                    }
+
+                    ProcessBuilder pb = new ProcessBuilder(commandToRun);
                     pb.inheritIO();
 
                     Process process = pb.start();
