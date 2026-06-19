@@ -1,5 +1,7 @@
 import java.util.Scanner;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Main {
     public static void main(String[] args) throws Exception {
@@ -34,7 +36,6 @@ public class Main {
                     boolean found = false;
 
                     for (String dir : directories) {
-
                         File file = new File(dir, command);
 
                         if (file.exists() && file.canExecute()) {
@@ -70,14 +71,15 @@ public class Main {
 
                 if (executable != null) {
 
-                    String[] commandToRun = new String[parts.length];
-                    commandToRun[0] = executable.getAbsolutePath();
+                    List<String> cmd = new ArrayList<>();
+
+                    cmd.add(executable.getAbsolutePath());
 
                     for (int i = 1; i < parts.length; i++) {
-                        commandToRun[i] = parts[i];
+                        cmd.add(parts[i]);
                     }
 
-                    ProcessBuilder pb = new ProcessBuilder(commandToRun);
+                    ProcessBuilder pb = new ProcessBuilder(cmd);
                     pb.inheritIO();
 
                     Process process = pb.start();
