@@ -2,6 +2,9 @@ import java.util.Scanner;
 import java.io.File;
 
 public class Main {
+
+    static String currentDirectory = System.getProperty("user.dir");
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
@@ -13,8 +16,20 @@ public class Main {
             if (input.equals("exit")) {
                 break;
 
+            } else if (input.startsWith("cd ")) {
+
+                String directory = input.substring(3);
+
+                File dir = new File(directory);
+
+                if (dir.exists() && dir.isDirectory()) {
+                    currentDirectory = dir.getAbsolutePath();
+                } else {
+                    System.out.println("cd: " + directory + ": No such file or directory");
+                }
+
             } else if (input.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory);
 
             } else if (input.startsWith("echo ")) {
                 System.out.println(input.substring(5));
@@ -26,7 +41,8 @@ public class Main {
                 if (command.equals("echo")
                         || command.equals("exit")
                         || command.equals("type")
-                        || command.equals("pwd")) {
+                        || command.equals("pwd")
+                        || command.equals("cd")) {
 
                     System.out.println(command + " is a shell builtin");
 
@@ -37,8 +53,8 @@ public class Main {
 
                     boolean found = false;
 
-                    for (String dir : directories) {
-                        File file = new File(dir, command);
+                    for (String dirPath : directories) {
+                        File file = new File(dirPath, command);
 
                         if (file.exists() && file.canExecute()) {
                             System.out.println(command + " is " + file.getAbsolutePath());
@@ -62,8 +78,8 @@ public class Main {
 
                 File executable = null;
 
-                for (String dir : directories) {
-                    File file = new File(dir, command);
+                for (String dirPath : directories) {
+                    File file = new File(dirPath, command);
 
                     if (file.exists() && file.canExecute()) {
                         executable = file;
@@ -81,10 +97,9 @@ public class Main {
                     }
 
                     Process process = Runtime.getRuntime().exec(
-                        commandToRun,
-                        null,
-                        executable.getParentFile()
-                    );
+                            commandToRun,
+                            null,
+                            executable.getParentFile());
 
                     process.getInputStream().transferTo(System.out);
                     process.getErrorStream().transferTo(System.err);
