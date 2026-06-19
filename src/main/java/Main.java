@@ -22,9 +22,16 @@ public class Main {
 
                 File targetDirectory;
 
-                if (directory.startsWith("/")) {
+                if (directory.equals("~")) {
+
+                    targetDirectory = new File(System.getenv("HOME"));
+
+                } else if (directory.startsWith("/")) {
+
                     targetDirectory = new File(directory);
+
                 } else {
+
                     targetDirectory = new File(currentDirectory, directory);
                 }
 
