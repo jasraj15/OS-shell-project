@@ -3,7 +3,7 @@ import java.io.File;
 
 public class Main {
 
-    static String currentDirectory = System.getProperty("user.dir");
+    static File currentDirectory = new File(System.getProperty("user.dir"));
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
@@ -20,18 +20,28 @@ public class Main {
 
                 String directory = input.substring(3);
 
-                File dir = new File(directory);
+                File targetDirectory;
 
-                if (dir.exists() && dir.isDirectory()) {
-                    currentDirectory = dir.getAbsolutePath();
+                if (directory.startsWith("/")) {
+                    targetDirectory = new File(directory);
+                } else {
+                    targetDirectory = new File(currentDirectory, directory);
+                }
+
+                targetDirectory = targetDirectory.getCanonicalFile();
+
+                if (targetDirectory.exists() && targetDirectory.isDirectory()) {
+                    currentDirectory = targetDirectory;
                 } else {
                     System.out.println("cd: " + directory + ": No such file or directory");
                 }
 
             } else if (input.equals("pwd")) {
-                System.out.println(currentDirectory);
+
+                System.out.println(currentDirectory.getAbsolutePath());
 
             } else if (input.startsWith("echo ")) {
+
                 System.out.println(input.substring(5));
 
             } else if (input.startsWith("type ")) {
@@ -54,6 +64,7 @@ public class Main {
                     boolean found = false;
 
                     for (String dirPath : directories) {
+
                         File file = new File(dirPath, command);
 
                         if (file.exists() && file.canExecute()) {
@@ -79,6 +90,7 @@ public class Main {
                 File executable = null;
 
                 for (String dirPath : directories) {
+
                     File file = new File(dirPath, command);
 
                     if (file.exists() && file.canExecute()) {
@@ -99,7 +111,7 @@ public class Main {
                     Process process = Runtime.getRuntime().exec(
                             commandToRun,
                             null,
-                            executable.getParentFile());
+                            currentDirectory);
 
                     process.getInputStream().transferTo(System.out);
                     process.getErrorStream().transferTo(System.err);
@@ -107,6 +119,7 @@ public class Main {
                     process.waitFor();
 
                 } else {
+
                     System.out.println(command + ": command not found");
                 }
             }
