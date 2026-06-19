@@ -1,7 +1,5 @@
 import java.util.Scanner;
 import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
 
 public class Main {
     public static void main(String[] args) throws Exception {
@@ -71,18 +69,22 @@ public class Main {
 
                 if (executable != null) {
 
-                    List<String> cmd = new ArrayList<>();
-
-                    cmd.add(executable.getAbsolutePath());
+                    String[] commandToRun = new String[parts.length];
+                    commandToRun[0] = command;
 
                     for (int i = 1; i < parts.length; i++) {
-                        cmd.add(parts[i]);
+                        commandToRun[i] = parts[i];
                     }
 
-                    ProcessBuilder pb = new ProcessBuilder(cmd);
-                    pb.inheritIO();
+                    Process process = Runtime.getRuntime().exec(
+                        commandToRun,
+                        null,
+                        executable.getParentFile()
+                    );
 
-                    Process process = pb.start();
+                    process.getInputStream().transferTo(System.out);
+                    process.getErrorStream().transferTo(System.err);
+
                     process.waitFor();
 
                 } else {
