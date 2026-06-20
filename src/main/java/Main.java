@@ -191,11 +191,11 @@ public class Main {
                     }
 
                 } else if (commandName.equals("jobs")) {
+                    int last = jobList.size() - 1;
                     for (int i = 0; i < jobList.size(); i++) {
                         Job job = jobList.get(i);
-                        String marker = (i == jobList.size() - 1) ? "+" : "-";
+                        String marker = (i == last) ? "+" : (i == last - 1) ? "-" : " ";
                         String status = job.isRunning() ? "Running" : "Done";
-                        // status field is 24 chars wide total
                         outStream.printf("[%d]%s  %-24s%s &%n", job.id, marker, status, job.command);
                     }
 
