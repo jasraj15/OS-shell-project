@@ -151,7 +151,7 @@ public class Main {
                     String command = parsed.get(1);
                     if (command.equals("echo") || command.equals("exit")
                             || command.equals("type") || command.equals("pwd")
-                            || command.equals("cd")) {
+                            || command.equals("cd") || command.equals("jobs")) {
                         outStream.println(command + " is a shell builtin");
                     } else {
                         String path = System.getenv("PATH");
@@ -165,6 +165,9 @@ public class Main {
                         }
                         if (!found) errStream.println(command + ": not found");
                     }
+
+                } else if (commandName.equals("jobs")) {
+                    // No background jobs yet — empty output
 
                 } else {
                     File executable = null;
