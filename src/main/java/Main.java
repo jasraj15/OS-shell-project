@@ -9,14 +9,15 @@ public class Main {
 
     static File currentDirectory = new File(System.getProperty("user.dir"));
 
-    // Holds parsed command info including any redirection
     static class ParsedCommand {
         List<String> args;
-        String stdoutFile; // null if no redirection
+        String stdoutFile; // null if no stdout redirection
+        String stderrFile; // null if no stderr redirection
 
-        ParsedCommand(List<String> args, String stdoutFile) {
+        ParsedCommand(List<String> args, String stdoutFile, String stderrFile) {
             this.args = args;
             this.stdoutFile = stdoutFile;
+            this.stderrFile = stderrFile;
         }
     }
 
@@ -79,28 +80,27 @@ public class Main {
     }
 
     /**
-     * Splits the token list into command args and detects stdout redirection.
-     * Handles both ">" and "1>" operators (with or without spaces around them).
+     * Extracts stdout (> or 1>) and stderr (2>) redirections from the token list.
+     * Returns remaining args and the two optional file paths.
      */
     public static ParsedCommand extractRedirection(List<String> tokens) {
         List<String> args = new ArrayList<>();
         String stdoutFile = null;
+        String stderrFile = null;
 
         for (int i = 0; i < tokens.size(); i++) {
             String token = tokens.get(i);
 
-            // Match ">" or "1>"
-            if (token.equals(">") || token.equals("1>")) {
-                if (i + 1 < tokens.size()) {
-                    stdoutFile = tokens.get(i + 1);
-                    i++; // skip the filename token
-                }
+            if ((token.equals(">") || token.equals("1>")) && i + 1 < tokens.size()) {
+                stdoutFile = tokens.get(++i);
+            } else if (token.equals("2>") && i + 1 < tokens.size()) {
+                stderrFile = tokens.get(++i);
             } else {
                 args.add(token);
             }
         }
 
-        return new ParsedCommand(args, stdoutFile);
+        return new ParsedCommand(args, stdoutFile, stderrFile);
     }
 
     public static void main(String[] args) throws Exception {
@@ -112,27 +112,30 @@ public class Main {
             String input = scanner.nextLine();
 
             List<String> tokens = parseCommand(input);
-
-            if (tokens.isEmpty()) {
-                continue;
-            }
+            if (tokens.isEmpty()) continue;
 
             ParsedCommand cmd = extractRedirection(tokens);
             List<String> parsed = cmd.args;
             String stdoutFile = cmd.stdoutFile;
+            String stderrFile = cmd.stderrFile;
 
-            if (parsed.isEmpty()) {
-                continue;
-            }
+            if (parsed.isEmpty()) continue;
 
             String commandName = parsed.get(0);
 
-            // Helper: open output stream (file or stdout)
+            // Set up output streams
+            FileOutputStream stdoutFos = null;
+            FileOutputStream stderrFos = null;
             PrintStream outStream = System.out;
-            FileOutputStream fos = null;
+            PrintStream errStream = System.err;
+
             if (stdoutFile != null) {
-                fos = new FileOutputStream(stdoutFile);
-                outStream = new PrintStream(fos);
+                stdoutFos = new FileOutputStream(stdoutFile);
+                outStream = new PrintStream(stdoutFos);
+            }
+            if (stderrFile != null) {
+                stderrFos = new FileOutputStream(stderrFile);
+                errStream = new PrintStream(stderrFos);
             }
 
             try {
@@ -158,7 +161,7 @@ public class Main {
                     if (targetDirectory.exists() && targetDirectory.isDirectory()) {
                         currentDirectory = targetDirectory;
                     } else {
-                        System.err.println("cd: " + directory + ": No such file or directory");
+                        errStream.println("cd: " + directory + ": No such file or directory");
                     }
 
                 } else if (commandName.equals("pwd")) {
@@ -195,7 +198,7 @@ public class Main {
                         }
 
                         if (!found) {
-                            outStream.println(command + ": not found");
+                            errStream.println(command + ": not found");
                         }
                     }
 
@@ -213,32 +216,50 @@ public class Main {
                     }
 
                     if (executable != null) {
-                        String[] commandToRun = parsed.toArray(new String[0]);
-
-                        ProcessBuilder pb = new ProcessBuilder(commandToRun);
+                        ProcessBuilder pb = new ProcessBuilder(parsed.toArray(new String[0]));
                         pb.directory(currentDirectory);
 
-                        // stderr always goes to terminal
-                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        // Pipe both streams so we can redirect them independently
+                        pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                        pb.redirectError(ProcessBuilder.Redirect.PIPE);
 
                         Process process = pb.start();
 
-                        // Pipe stdout to our outStream (file or terminal)
-                        byte[] buf = process.getInputStream().readAllBytes();
-                        outStream.write(buf);
-                        outStream.flush();
+                        // Drain stdout and stderr concurrently to avoid blocking
+                        final PrintStream finalOutStream = outStream;
+                        final PrintStream finalErrStream = errStream;
+
+                        Thread stdoutThread = new Thread(() -> {
+                            try {
+                                byte[] buf = process.getInputStream().readAllBytes();
+                                finalOutStream.write(buf);
+                                finalOutStream.flush();
+                            } catch (Exception e) { /* ignore */ }
+                        });
+
+                        Thread stderrThread = new Thread(() -> {
+                            try {
+                                byte[] buf = process.getErrorStream().readAllBytes();
+                                finalErrStream.write(buf);
+                                finalErrStream.flush();
+                            } catch (Exception e) { /* ignore */ }
+                        });
+
+                        stdoutThread.start();
+                        stderrThread.start();
+                        stdoutThread.join();
+                        stderrThread.join();
 
                         process.waitFor();
+
                     } else {
-                        System.err.println(commandName + ": command not found");
+                        errStream.println(commandName + ": command not found");
                     }
                 }
+
             } finally {
-                if (fos != null) {
-                    outStream.flush();
-                    outStream.close();
-                    fos.close();
-                }
+                if (stdoutFos != null) { outStream.flush(); outStream.close(); stdoutFos.close(); }
+                if (stderrFos != null) { errStream.flush(); errStream.close(); stderrFos.close(); }
             }
         }
     }
