@@ -8,6 +8,7 @@ import java.util.List;
 public class Main {
 
     static File currentDirectory = new File(System.getProperty("user.dir"));
+    static int nextJobId = 1;
 
     static class ParsedCommand {
         List<String> args;
@@ -93,6 +94,14 @@ public class Main {
 
             List<String> tokens = parseCommand(input);
             if (tokens.isEmpty()) continue;
+
+            // Check for background operator
+            boolean background = false;
+            if (!tokens.isEmpty() && tokens.get(tokens.size() - 1).equals("&")) {
+                background = true;
+                tokens = new ArrayList<>(tokens); // make mutable copy
+                tokens.remove(tokens.size() - 1);
+            }
 
             ParsedCommand cmd = extractRedirection(tokens);
             List<String> parsed = cmd.args;
@@ -184,17 +193,34 @@ public class Main {
 
                         Process process = pb.start();
 
-                        final PrintStream finalOut = outStream;
-                        final PrintStream finalErr = errStream;
+                        if (background) {
+                            // Print [jobId] pid and return immediately
+                            int jobId = nextJobId++;
+                            long pid = process.pid();
+                            System.out.println("[" + jobId + "] " + pid);
+                            // Drain streams in daemon threads so the process isn't blocked
+                            Thread t1 = new Thread(() -> {
+                                try { process.getInputStream().transferTo(System.out); } catch (Exception ignored) {}
+                            });
+                            Thread t2 = new Thread(() -> {
+                                try { process.getErrorStream().transferTo(System.err); } catch (Exception ignored) {}
+                            });
+                            t1.setDaemon(true); t2.setDaemon(true);
+                            t1.start(); t2.start();
+                            // Do NOT waitFor() — shell continues immediately
+                        } else {
+                            final PrintStream finalOut = outStream;
+                            final PrintStream finalErr = errStream;
 
-                        Thread t1 = new Thread(() -> {
-                            try { byte[] b = process.getInputStream().readAllBytes(); finalOut.write(b); finalOut.flush(); } catch (Exception ignored) {}
-                        });
-                        Thread t2 = new Thread(() -> {
-                            try { byte[] b = process.getErrorStream().readAllBytes(); finalErr.write(b); finalErr.flush(); } catch (Exception ignored) {}
-                        });
-                        t1.start(); t2.start(); t1.join(); t2.join();
-                        process.waitFor();
+                            Thread t1 = new Thread(() -> {
+                                try { byte[] b = process.getInputStream().readAllBytes(); finalOut.write(b); finalOut.flush(); } catch (Exception ignored) {}
+                            });
+                            Thread t2 = new Thread(() -> {
+                                try { byte[] b = process.getErrorStream().readAllBytes(); finalErr.write(b); finalErr.flush(); } catch (Exception ignored) {}
+                            });
+                            t1.start(); t2.start(); t1.join(); t2.join();
+                            process.waitFor();
+                        }
 
                     } else {
                         errStream.println(commandName + ": command not found");
