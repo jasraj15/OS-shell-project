@@ -191,17 +191,25 @@ public class Main {
                     }
 
                 } else if (commandName.equals("jobs")) {
+                    // Snapshot running state once to avoid races
+                    boolean[] alive = new boolean[jobList.size()];
+                    for (int i = 0; i < jobList.size(); i++) {
+                        alive[i] = jobList.get(i).isRunning();
+                    }
                     int last = jobList.size() - 1;
                     for (int i = 0; i < jobList.size(); i++) {
                         Job job = jobList.get(i);
                         String marker = (i == last) ? "+" : (i == last - 1) ? "-" : " ";
-                        if (job.isRunning()) {
+                        if (alive[i]) {
                             outStream.printf("[%d]%s  %-24s%s &%n", job.id, marker, "Running", job.command);
                         } else {
                             outStream.printf("[%d]%s  %-24s%s%n", job.id, marker, "Done", job.command);
                         }
                     }
-                    jobList.removeIf(j -> !j.isRunning());
+                    // Remove completed jobs after printing (they appear as Done exactly once)
+                    for (int i = alive.length - 1; i >= 0; i--) {
+                        if (!alive[i]) jobList.remove(i);
+                    }
 
                 } else {
                     File executable = null;
