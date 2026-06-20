@@ -10,6 +10,21 @@ public class Main {
     static File currentDirectory = new File(System.getProperty("user.dir"));
     static int nextJobId = 1;
 
+    static class Job {
+        int id;
+        long pid;
+        String command;
+        Process process;
+
+        Job(int id, long pid, String command, Process process) {
+            this.id = id; this.pid = pid; this.command = command; this.process = process;
+        }
+
+        boolean isRunning() { return process.isAlive(); }
+    }
+
+    static List<Job> jobList = new ArrayList<>();
+
     static class ParsedCommand {
         List<String> args;
         String stdoutFile;
@@ -176,7 +191,13 @@ public class Main {
                     }
 
                 } else if (commandName.equals("jobs")) {
-                    // No background jobs yet — empty output
+                    for (int i = 0; i < jobList.size(); i++) {
+                        Job job = jobList.get(i);
+                        String marker = (i == jobList.size() - 1) ? "+" : "-";
+                        String status = job.isRunning() ? "Running" : "Done";
+                        // status field is 24 chars wide total
+                        outStream.printf("[%d]%s  %-24s%s &%n", job.id, marker, status, job.command);
+                    }
 
                 } else {
                     File executable = null;
@@ -188,37 +209,52 @@ public class Main {
                     if (executable != null) {
                         ProcessBuilder pb = new ProcessBuilder(parsed.toArray(new String[0]));
                         pb.directory(currentDirectory);
-                        pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
-                        pb.redirectError(ProcessBuilder.Redirect.PIPE);
+
+                        // stdout: redirect to file if specified, otherwise inherit terminal
+                        if (cmd.stdoutFile != null) {
+                            pb.redirectOutput(new File(cmd.stdoutFile));  // overwrite handled below
+                        } else {
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        }
+
+                        // stderr: redirect to file if specified, otherwise inherit terminal
+                        if (cmd.stderrFile != null) {
+                            pb.redirectError(new File(cmd.stderrFile));   // overwrite handled below
+                        } else {
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        }
+
+                        // For append mode or fine-grained control, we need PIPE + manual drain.
+                        // Re-open with append if needed.
+                        boolean needPipeOut = cmd.stdoutFile != null && cmd.stdoutAppend;
+                        boolean needPipeErr = cmd.stderrFile != null && cmd.stderrAppend;
+                        if (needPipeOut) pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                        if (needPipeErr) pb.redirectError(ProcessBuilder.Redirect.PIPE);
 
                         Process process = pb.start();
 
                         if (background) {
-                            // Print [jobId] pid and return immediately
                             int jobId = nextJobId++;
-                            long pid = process.pid();
-                            System.out.println("[" + jobId + "] " + pid);
-                            // Drain streams in daemon threads so the process isn't blocked
-                            Thread t1 = new Thread(() -> {
-                                try { process.getInputStream().transferTo(System.out); } catch (Exception ignored) {}
-                            });
-                            Thread t2 = new Thread(() -> {
-                                try { process.getErrorStream().transferTo(System.err); } catch (Exception ignored) {}
-                            });
-                            t1.setDaemon(true); t2.setDaemon(true);
-                            t1.start(); t2.start();
-                            // Do NOT waitFor() — shell continues immediately
+                            System.out.println("[" + jobId + "] " + process.pid());
+                            String cmdString = String.join(" ", parsed);
+                            jobList.add(new Job(jobId, process.pid(), cmdString, process));
+                            // streams are inherited — nothing to drain; don't waitFor()
                         } else {
-                            final PrintStream finalOut = outStream;
-                            final PrintStream finalErr = errStream;
-
-                            Thread t1 = new Thread(() -> {
-                                try { byte[] b = process.getInputStream().readAllBytes(); finalOut.write(b); finalOut.flush(); } catch (Exception ignored) {}
-                            });
-                            Thread t2 = new Thread(() -> {
-                                try { byte[] b = process.getErrorStream().readAllBytes(); finalErr.write(b); finalErr.flush(); } catch (Exception ignored) {}
-                            });
-                            t1.start(); t2.start(); t1.join(); t2.join();
+                            // If we piped for append-mode, drain to the append FileOutputStream
+                            if (needPipeOut || needPipeErr) {
+                                final PrintStream finalOut = outStream;
+                                final PrintStream finalErr = errStream;
+                                Thread t1 = needPipeOut ? new Thread(() -> {
+                                    try { byte[] b = process.getInputStream().readAllBytes(); finalOut.write(b); finalOut.flush(); } catch (Exception ignored) {}
+                                }) : null;
+                                Thread t2 = needPipeErr ? new Thread(() -> {
+                                    try { byte[] b = process.getErrorStream().readAllBytes(); finalErr.write(b); finalErr.flush(); } catch (Exception ignored) {}
+                                }) : null;
+                                if (t1 != null) t1.start();
+                                if (t2 != null) t2.start();
+                                if (t1 != null) t1.join();
+                                if (t2 != null) t2.join();
+                            }
                             process.waitFor();
                         }
 
