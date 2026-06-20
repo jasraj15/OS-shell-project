@@ -1,9 +1,42 @@
 import java.util.Scanner;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Main {
 
     static File currentDirectory = new File(System.getProperty("user.dir"));
+
+    public static List<String> parseCommand(String input) {
+        List<String> parts = new ArrayList<>();
+
+        StringBuilder current = new StringBuilder();
+        boolean inSingleQuotes = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+                continue;
+            }
+
+            if (Character.isWhitespace(c) && !inSingleQuotes) {
+                if (current.length() > 0) {
+                    parts.add(current.toString());
+                    current.setLength(0);
+                }
+            } else {
+                current.append(c);
+            }
+        }
+
+        if (current.length() > 0) {
+            parts.add(current.toString());
+        }
+
+        return parts;
+    }
 
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
@@ -13,25 +46,32 @@ public class Main {
 
             String input = scanner.nextLine();
 
-            if (input.equals("exit")) {
+            List<String> parsed = parseCommand(input);
+
+            if (parsed.isEmpty()) {
+                continue;
+            }
+
+            String commandName = parsed.get(0);
+
+            if (commandName.equals("exit")) {
                 break;
 
-            } else if (input.startsWith("cd ")) {
+            } else if (commandName.equals("cd")) {
 
-                String directory = input.substring(3);
+                if (parsed.size() < 2) {
+                    continue;
+                }
+
+                String directory = parsed.get(1);
 
                 File targetDirectory;
 
                 if (directory.equals("~")) {
-
                     targetDirectory = new File(System.getenv("HOME"));
-
                 } else if (directory.startsWith("/")) {
-
                     targetDirectory = new File(directory);
-
                 } else {
-
                     targetDirectory = new File(currentDirectory, directory);
                 }
 
@@ -43,17 +83,27 @@ public class Main {
                     System.out.println("cd: " + directory + ": No such file or directory");
                 }
 
-            } else if (input.equals("pwd")) {
+            } else if (commandName.equals("pwd")) {
 
                 System.out.println(currentDirectory.getAbsolutePath());
 
-            } else if (input.startsWith("echo ")) {
+            } else if (commandName.equals("echo")) {
 
-                System.out.println(input.substring(5));
+                for (int i = 1; i < parsed.size(); i++) {
+                    if (i > 1) {
+                        System.out.print(" ");
+                    }
+                    System.out.print(parsed.get(i));
+                }
+                System.out.println();
 
-            } else if (input.startsWith("type ")) {
+            } else if (commandName.equals("type")) {
 
-                String command = input.substring(5);
+                if (parsed.size() < 2) {
+                    continue;
+                }
+
+                String command = parsed.get(1);
 
                 if (command.equals("echo")
                         || command.equals("exit")
@@ -88,9 +138,6 @@ public class Main {
 
             } else {
 
-                String[] parts = input.split(" ");
-                String command = parts[0];
-
                 String path = System.getenv("PATH");
                 String[] directories = path.split(File.pathSeparator);
 
@@ -98,7 +145,7 @@ public class Main {
 
                 for (String dirPath : directories) {
 
-                    File file = new File(dirPath, command);
+                    File file = new File(dirPath, commandName);
 
                     if (file.exists() && file.canExecute()) {
                         executable = file;
@@ -108,12 +155,7 @@ public class Main {
 
                 if (executable != null) {
 
-                    String[] commandToRun = new String[parts.length];
-                    commandToRun[0] = command;
-
-                    for (int i = 1; i < parts.length; i++) {
-                        commandToRun[i] = parts[i];
-                    }
+                    String[] commandToRun = parsed.toArray(new String[0]);
 
                     Process process = Runtime.getRuntime().exec(
                             commandToRun,
@@ -127,7 +169,7 @@ public class Main {
 
                 } else {
 
-                    System.out.println(command + ": command not found");
+                    System.out.println(commandName + ": command not found");
                 }
             }
         }
