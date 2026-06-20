@@ -211,13 +211,23 @@ public class Main {
                     }
 
                 } else if (commandName.equals("jobs")) {
-                    // Reap finished jobs first (prints Done lines), then list survivors
-                    reapJobs(outStream);
+                    // Snapshot alive state to avoid races
+                    boolean[] alive = new boolean[jobList.size()];
+                    for (int i = 0; i < jobList.size(); i++) alive[i] = jobList.get(i).isRunning();
+
                     int last = jobList.size() - 1;
                     for (int i = 0; i < jobList.size(); i++) {
                         Job job = jobList.get(i);
                         String marker = (i == last) ? "+" : (i == last - 1) ? "-" : " ";
-                        outStream.printf("[%d]%s  %-24s%s &%n", job.id, marker, "Running", job.command);
+                        if (alive[i]) {
+                            outStream.printf("[%d]%s  %-24s%s &%n", job.id, marker, "Running", job.command);
+                        } else {
+                            outStream.printf("[%d]%s  %-24s%s%n", job.id, marker, "Done", job.command);
+                        }
+                    }
+                    // Remove completed jobs after printing
+                    for (int i = alive.length - 1; i >= 0; i--) {
+                        if (!alive[i]) jobList.remove(i);
                     }
 
                 } else {
