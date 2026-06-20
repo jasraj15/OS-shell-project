@@ -14,9 +14,21 @@ public class Main {
 
         boolean inSingleQuotes = false;
         boolean inDoubleQuotes = false;
+        boolean escaping = false;
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
+
+            if (escaping) {
+                current.append(c);
+                escaping = false;
+                continue;
+            }
+
+            if (!inSingleQuotes && !inDoubleQuotes && c == '\\') {
+                escaping = true;
+                continue;
+            }
 
             if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
