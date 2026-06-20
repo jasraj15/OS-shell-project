@@ -100,10 +100,30 @@ public class Main {
         return new ParsedCommand(args, stdoutFile, stdoutAppend, stderrFile, stderrAppend);
     }
 
+    /** Checks all background jobs, prints Done for finished ones, removes them. */
+    static void reapJobs(PrintStream out) {
+        boolean[] alive = new boolean[jobList.size()];
+        for (int i = 0; i < jobList.size(); i++) alive[i] = jobList.get(i).isRunning();
+
+        // Compute markers based on full current list
+        int last = jobList.size() - 1;
+        for (int i = 0; i < jobList.size(); i++) {
+            if (!alive[i]) {
+                String marker = (i == last) ? "+" : (i == last - 1) ? "-" : " ";
+                out.printf("[%d]%s  %-24s%s%n", jobList.get(i).id, marker, "Done", jobList.get(i).command);
+            }
+        }
+        // Remove completed jobs backwards to preserve indices
+        for (int i = alive.length - 1; i >= 0; i--) {
+            if (!alive[i]) jobList.remove(i);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
 
         while (true) {
+            reapJobs(System.out);   // auto-reap before every prompt
             System.out.print("$ ");
             String input = scanner.nextLine();
 
@@ -191,24 +211,13 @@ public class Main {
                     }
 
                 } else if (commandName.equals("jobs")) {
-                    // Snapshot running state once to avoid races
-                    boolean[] alive = new boolean[jobList.size()];
-                    for (int i = 0; i < jobList.size(); i++) {
-                        alive[i] = jobList.get(i).isRunning();
-                    }
+                    // Reap finished jobs first (prints Done lines), then list survivors
+                    reapJobs(outStream);
                     int last = jobList.size() - 1;
                     for (int i = 0; i < jobList.size(); i++) {
                         Job job = jobList.get(i);
                         String marker = (i == last) ? "+" : (i == last - 1) ? "-" : " ";
-                        if (alive[i]) {
-                            outStream.printf("[%d]%s  %-24s%s &%n", job.id, marker, "Running", job.command);
-                        } else {
-                            outStream.printf("[%d]%s  %-24s%s%n", job.id, marker, "Done", job.command);
-                        }
-                    }
-                    // Remove completed jobs after printing (they appear as Done exactly once)
-                    for (int i = alive.length - 1; i >= 0; i--) {
-                        if (!alive[i]) jobList.remove(i);
+                        outStream.printf("[%d]%s  %-24s%s &%n", job.id, marker, "Running", job.command);
                     }
 
                 } else {
