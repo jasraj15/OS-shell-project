@@ -163,10 +163,8 @@ public class Main {
             // ── Pipeline handling ──────────────────────────────────────────────
             List<List<String>> segments = splitOnPipe(tokens);
             if (segments.size() > 1) {
-                // Build a chain: each process's stdout feeds the next's stdin
                 int n = segments.size();
-                Process[] procs = new Process[n];
-                Process prevProc = null;
+                List<ProcessBuilder> pbs = new ArrayList<>();
 
                 for (int s = 0; s < n; s++) {
                     ParsedCommand seg = extractRedirection(segments.get(s));
@@ -175,65 +173,35 @@ public class Main {
                     ProcessBuilder pb = new ProcessBuilder(seg.args.toArray(new String[0]));
                     pb.directory(currentDirectory);
 
-                    // stdin: read from previous process's stdout pipe
-                    if (prevProc != null) {
-                        pb.redirectInput(ProcessBuilder.Redirect.PIPE);
-                    } else {
-                        pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
-                    }
+                    // First stage reads from terminal
+                    if (s == 0) pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
 
-                    // stdout: pipe to next stage, or inherit terminal for last stage
-                    if (s < n - 1) {
-                        pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
-                    } else {
-                        // Last segment: honour file redirection or inherit
+                    // Last stage: honour file redirection or go to terminal
+                    if (s == n - 1) {
                         if (seg.stdoutFile != null && !seg.stdoutAppend) {
                             pb.redirectOutput(new File(seg.stdoutFile));
-                        } else if (seg.stdoutFile != null && seg.stdoutAppend) {
-                            pb.redirectOutput(ProcessBuilder.Redirect.PIPE); // handled below
                         } else {
                             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
                     }
+
                     pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-
-                    Process proc = pb.start();
-                    procs[s] = proc;
-
-                    // Wire previous stdout → this stdin via a thread
-                    if (prevProc != null) {
-                        final Process src = prevProc;
-                        final Process dst = proc;
-                        Thread pipe = new Thread(() -> {
-                            try {
-                                src.getInputStream().transferTo(dst.getOutputStream());
-                                dst.getOutputStream().close();
-                            } catch (Exception ignored) {}
-                        });
-                        pipe.setDaemon(true);
-                        pipe.start();
-                    }
-
-                    // Handle append mode for last segment
-                    if (s == n - 1 && seg.stdoutFile != null && seg.stdoutAppend) {
-                        final Process lastProc = proc;
-                        final String outFile = seg.stdoutFile;
-                        Thread t = new Thread(() -> {
-                            try (FileOutputStream fos = new FileOutputStream(outFile, true)) {
-                                lastProc.getInputStream().transferTo(fos);
-                            } catch (Exception ignored) {}
-                        });
-                        t.setDaemon(true);
-                        t.start();
-                    }
-
-                    prevProc = proc;
+                    pbs.add(pb);
                 }
 
-                // Wait for all processes to finish
-                for (Process p : procs) {
-                    if (p != null) p.waitFor();
+                // startPipeline wires stdout→stdin at the OS fd level — no Java thread needed
+                List<Process> procs = ProcessBuilder.startPipeline(pbs);
+
+                // Handle append-mode stdout for last segment if needed
+                ParsedCommand lastSeg = extractRedirection(segments.get(n - 1));
+                if (lastSeg.stdoutFile != null && lastSeg.stdoutAppend) {
+                    Process lastProc = procs.get(procs.size() - 1);
+                    try (FileOutputStream fos = new FileOutputStream(lastSeg.stdoutFile, true)) {
+                        lastProc.getInputStream().transferTo(fos);
+                    }
                 }
+
+                for (Process p : procs) p.waitFor();
                 continue;
             }
             // ── End pipeline handling ──────────────────────────────────────────
