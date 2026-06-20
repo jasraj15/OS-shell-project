@@ -195,9 +195,13 @@ public class Main {
                     for (int i = 0; i < jobList.size(); i++) {
                         Job job = jobList.get(i);
                         String marker = (i == last) ? "+" : (i == last - 1) ? "-" : " ";
-                        String status = job.isRunning() ? "Running" : "Done";
-                        outStream.printf("[%d]%s  %-24s%s &%n", job.id, marker, status, job.command);
+                        if (job.isRunning()) {
+                            outStream.printf("[%d]%s  %-24s%s &%n", job.id, marker, "Running", job.command);
+                        } else {
+                            outStream.printf("[%d]%s  %-24s%s%n", job.id, marker, "Done", job.command);
+                        }
                     }
+                    jobList.removeIf(j -> !j.isRunning());
 
                 } else {
                     File executable = null;
