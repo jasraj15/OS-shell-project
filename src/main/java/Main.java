@@ -8,7 +8,6 @@ import java.util.List;
 public class Main {
 
     static File currentDirectory = new File(System.getProperty("user.dir"));
-    static int nextJobId = 1;
 
     static class Job {
         int id;
@@ -265,7 +264,8 @@ public class Main {
                         Process process = pb.start();
 
                         if (background) {
-                            int jobId = nextJobId++;
+                            int jobId = jobList.isEmpty() ? 1
+                                    : jobList.stream().mapToInt(j -> j.id).max().getAsInt() + 1;
                             System.out.println("[" + jobId + "] " + process.pid());
                             String cmdString = String.join(" ", parsed);
                             jobList.add(new Job(jobId, process.pid(), cmdString, process));
